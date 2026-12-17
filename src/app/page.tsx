@@ -35,15 +35,33 @@ import {
   Trophy,
   Bot,
   Play,
-  Shield
+  Shield,
+  ShieldAlert,
+  History,
+  Gift,
+  Ticket,
+  Database,
+  BarChart3,
+  FileText,
+  MessageSquareWarning,
+  Bell,
+  UserCog,
+  FileCheck2,
+  Medal,
+  Gem,
+  LogOut,
 } from 'lucide-react';
 import GameTopUpAdminPanel from '../components/GameTopUpAdminPanel';
 import TopPlatformBar from '../components/TopPlatformBar';
 import AnalyticsOverview from '../components/AnalyticsOverview';
+import ModulePages from '../components/ModulePages';
+import AdminLogin from '../components/AdminLogin';
+import { PLATFORM_META } from '../data/platformData';
 import type {
   AdminStats,
   AdminTab,
   PaymentConfig,
+  PlatformScope,
   RoomDetail,
   ServerStatsData,
   TopupRecord,
@@ -54,6 +72,28 @@ import type {
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [platformScope, setPlatformScope] = useState<PlatformScope>('all');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const handleSelectPlatformScope = useCallback((scope: PlatformScope) => {
+    setPlatformScope(scope);
+    setActiveTab((prev) => {
+      if (prev === 'callbreak' || prev === 'twenty_nine' || prev === 'ludo') {
+        if (scope === 'callbreak' || scope === 'twenty_nine' || scope === 'ludo') return scope;
+        if (scope === 'all') return 'live_matches';
+      }
+      return prev;
+    });
+    setMobileMenuOpen(false);
+  }, []);
+
+  const handleSelectTab = useCallback((tab: AdminTab) => {
+    setActiveTab(tab);
+    if (tab === 'callbreak') setPlatformScope('callbreak');
+    else if (tab === 'twenty_nine') setPlatformScope('twenty_nine');
+    else if (tab === 'ludo') setPlatformScope('ludo');
+    setMobileMenuOpen(false);
+  }, []);
   const [serverUrl, setServerUrl] = useState('http://209.50.241.46:8089');
   const [isConnected, setIsConnected] = useState(false);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
@@ -109,6 +149,17 @@ export default function AdminDashboard() {
     ludo: '',
   });
   const [selectedRoomForInspection, setSelectedRoomForInspection] = useState<RoomDetail | null>(null);
+  const [adminKey, setAdminKey] = useState('');
+  const [bans, setBans] = useState<{ id: string; deviceId?: string; playerId?: string; reason: string; bannedBy: string; createdAt: string }[]>([]);
+  const [banDeviceInput, setBanDeviceInput] = useState('');
+  const [banPlayerInput, setBanPlayerInput] = useState('');
+  const [banReasonInput, setBanReasonInput] = useState('');
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [adminUserEmail, setAdminUserEmail] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -117,17 +168,28 @@ export default function AdminDashboard() {
     setTimeout(() => setToastMsg(null), 3000);
   }, []);
 
+  const adminHeaders = useCallback(
+    (extra?: Record<string, string>) => {
+      const h: Record<string, string> = { ...(extra || {}) };
+      if (adminKey.trim()) h['X-Admin-Key'] = adminKey.trim();
+      return h;
+    },
+    [adminKey]
+  );
+
   // Fetch all backend data
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const [healthRes, cfgRes, topRes, withRes, statRes, roomsRes] = await Promise.all([
+      const hdrs = adminHeaders();
+      const [healthRes, cfgRes, topRes, withRes, statRes, roomsRes, bansRes] = await Promise.all([
         fetch(`${serverUrl}/health`).catch(() => null),
         fetch(`${serverUrl}/api/payment-config`).catch(() => null),
-        fetch(`${serverUrl}/api/admin/topups`).catch(() => null),
-        fetch(`${serverUrl}/api/admin/withdrawals`).catch(() => null),
-        fetch(`${serverUrl}/api/admin/stats`).catch(() => null),
-        fetch(`${serverUrl}/api/admin/rooms?game=all`).catch(() => null),
+        fetch(`${serverUrl}/api/admin/topups`, { headers: hdrs }).catch(() => null),
+        fetch(`${serverUrl}/api/admin/withdrawals`, { headers: hdrs }).catch(() => null),
+        fetch(`${serverUrl}/api/admin/stats`, { headers: hdrs }).catch(() => null),
+        fetch(`${serverUrl}/api/admin/rooms?game=all`, { headers: hdrs }).catch(() => null),
+        fetch(`${serverUrl}/api/admin/bans`, { headers: hdrs }).catch(() => null),
       ]);
 
       if (healthRes && healthRes.ok) {
@@ -163,6 +225,10 @@ export default function AdminDashboard() {
         const data: RoomDetail[] = await roomsRes.json();
         setRooms(data);
       }
+      if (bansRes && bansRes.ok) {
+        const data = await bansRes.json();
+        setBans(Array.isArray(data.bans) ? data.bans : []);
+      }
 
       setLastSynced(new Date());
     } catch {
@@ -170,7 +236,54 @@ export default function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [serverUrl]);
+  }, [serverUrl, adminHeaders]);
+
+  const handleCreateBan = async () => {
+    if (!banDeviceInput.trim() && !banPlayerInput.trim()) {
+      showToast('Enter a Device ID or Player ID to ban', 'info');
+      return;
+    }
+    try {
+      const res = await fetch(`${serverUrl}/api/admin/bans`, {
+        method: 'POST',
+        headers: adminHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          deviceId: banDeviceInput.trim(),
+          playerId: banPlayerInput.trim(),
+          reason: banReasonInput.trim() || 'Blocked by administrator',
+        }),
+      });
+      if (res.ok) {
+        setBanDeviceInput('');
+        setBanPlayerInput('');
+        setBanReasonInput('');
+        showToast('Device/Player banned');
+        fetchData();
+      } else {
+        showToast('Failed to create ban', 'error');
+      }
+    } catch {
+      showToast('Error communicating with server', 'error');
+    }
+  };
+
+  const handleRemoveBan = async (id: string) => {
+    try {
+      const res = await fetch(`${serverUrl}/api/admin/bans/remove`, {
+        method: 'POST',
+        headers: adminHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ id }),
+      });
+      if (res.ok) {
+        showToast('Ban removed');
+        fetchData();
+      } else {
+        showToast('Failed to remove ban', 'error');
+      }
+    } catch {
+      showToast('Error communicating with server', 'error');
+    }
+  };
 
   const handleCloseRoom = async (code: string) => {
     if (!confirm(`Are you sure you want to force close room ${code}?`)) return;
@@ -225,15 +338,85 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem('admin_auth_session');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.email) {
+          setAdminUserEmail(parsed.email);
+          if (parsed.adminKey) setAdminKey(parsed.adminKey);
+          setIsAuthenticated(true);
+        }
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
     fetchData();
-  }, [fetchData]);
+  }, [fetchData, isAuthenticated]);
 
   // Polling
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (!autoRefresh || !isAuthenticated) return;
     const interval = setInterval(fetchData, 4000);
     return () => clearInterval(interval);
-  }, [autoRefresh, fetchData]);
+  }, [autoRefresh, fetchData, isAuthenticated]);
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthLoading(true);
+    try {
+      const fbRes = await fetch(
+        'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=AIzaSyAaC0TAX-uOjLlePm7ceoczvsp0PQko2-g',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: authEmail.trim(),
+            password: authPassword,
+            returnSecureToken: true,
+          }),
+        }
+      );
+      const fbData = await fbRes.json();
+      if (!fbRes.ok || !fbData.idToken) {
+        setAuthError(fbData?.error?.message || 'Invalid Firebase admin email or password.');
+        setAuthLoading(false);
+        return;
+      }
+
+      const keyCheck = await fetch(`${serverUrl}/api/admin/bans`, {
+        headers: adminKey.trim() ? { 'X-Admin-Key': adminKey.trim() } : {},
+      }).catch(() => null);
+
+      if (keyCheck && keyCheck.status === 401) {
+        setAuthError('Invalid Server Admin Key (X-Admin-Key).');
+        setAuthLoading(false);
+        return;
+      }
+
+      const email = fbData.email || authEmail.trim();
+      setAdminUserEmail(email);
+      setIsAuthenticated(true);
+      sessionStorage.setItem(
+        'admin_auth_session',
+        JSON.stringify({ email, adminKey: adminKey.trim() })
+      );
+      setAuthPassword('');
+    } catch {
+      setAuthError('Network error while signing in.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleAdminLogout = () => {
+    sessionStorage.removeItem('admin_auth_session');
+    setIsAuthenticated(false);
+    setAdminUserEmail('');
+  };
 
   // Save Payment QR Config
   const handleSaveConfig = async () => {
@@ -364,24 +547,34 @@ export default function AdminDashboard() {
         w.accountName.toLowerCase().includes(withdrawSearch.toLowerCase())
     );
 
+  if (!isAuthenticated) {
+    return (
+      <AdminLogin
+        authEmail={authEmail}
+        onChangeEmail={setAuthEmail}
+        authPassword={authPassword}
+        onChangePassword={setAuthPassword}
+        adminKey={adminKey}
+        onChangeAdminKey={setAdminKey}
+        authError={authError}
+        authLoading={authLoading}
+        serverUrl={serverUrl}
+        onChangeServerUrl={setServerUrl}
+        onSubmit={handleAdminLogin}
+      />
+    );
+  }
+
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', background: 'var(--bg-main)' }}>
-      {/* ── 1. PROPER LEFT SIDEBAR ─────────────────────────────────────────── */}
-      <aside
-        style={{
-          width: 255,
-          minWidth: 255,
-          height: '100vh',
-          position: 'sticky',
-          top: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          background: '#FFFFFF',
-          borderRight: '1px solid var(--border-subtle)',
-          zIndex: 50,
-          boxShadow: '2px 0 10px rgba(0, 0, 0, 0.02)',
-        }}
-      >
+    <div className="admin-shell">
+      {/* Mobile Sidebar Backdrop */}
+      <div
+        className={`admin-sidebar-backdrop ${mobileMenuOpen ? 'is-open' : ''}`}
+        onClick={() => setMobileMenuOpen(false)}
+      />
+
+      {/* ── 1. RESPONSIVE LEFT SIDEBAR ─────────────────────────────────────── */}
+      <aside className={`admin-sidebar ${mobileMenuOpen ? 'is-open' : ''}`}>
         {/* Brand Header with Official Game Logo */}
         <div
           style={{
@@ -394,8 +587,8 @@ export default function AdminDashboard() {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/logo.png"
-            alt="Callbreak Logo"
+            src="/icons/admin_icon.png"
+            alt="Tri-Game Arena Admin"
             style={{
               width: 42,
               height: 42,
@@ -429,337 +622,237 @@ export default function AdminDashboard() {
           </div>
         </div>
 
+        {/* Platform Selector Dropdown (Top of Sidebar) */}
+        <div
+          style={{
+            padding: '12px 14px',
+            borderBottom: '1px solid var(--border-subtle)',
+            background: '#F8FAFC',
+          }}
+        >
+          <label
+            htmlFor="sidebar-platform-select"
+            style={{
+              display: 'block',
+              fontSize: 10,
+              fontWeight: 800,
+              color: 'var(--text-dim)',
+              letterSpacing: '0.7px',
+              textTransform: 'uppercase',
+              marginBottom: 6,
+            }}
+          >
+            Active Platform
+          </label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={PLATFORM_META[platformScope].icon}
+              alt="Selected Platform"
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 8,
+                objectFit: 'cover',
+                border: '1px solid var(--border-subtle)',
+                flexShrink: 0,
+              }}
+            />
+            <select
+              id="sidebar-platform-select"
+              value={platformScope}
+              onChange={(e) => handleSelectPlatformScope(e.target.value as PlatformScope)}
+              style={{
+                flex: 1,
+                background: '#FFFFFF',
+                border: '1px solid var(--border-highlight)',
+                borderRadius: 8,
+                padding: '7px 10px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                color: 'var(--text-main)',
+                cursor: 'pointer',
+                outline: 'none',
+                boxShadow: 'var(--shadow-xs)',
+              }}
+            >
+              <option value="all">All Platforms (Unified)</option>
+              <option value="callbreak">Callbreak Arena</option>
+              <option value="twenty_nine">29 Cards Arena</option>
+              <option value="ludo">Ludo Arena</option>
+              <option value="topup_tourney">Top-Up &amp; Tournament</option>
+              <option value="blocky_quest">Blocky Quest</option>
+            </select>
+          </div>
+        </div>
+
         {/* Navigation Categories */}
         <div
           style={{
             flex: 1,
-            padding: '18px 12px',
+            padding: '16px 12px',
             overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: 20,
+            gap: 16,
           }}
         >
-          {/* Section: Command Center */}
+          {/* 1. OVERVIEW */}
           <div>
-            <div
-              style={{
-                fontSize: 10.5,
-                fontWeight: 800,
-                color: 'var(--text-dim)',
-                letterSpacing: '0.8px',
-                textTransform: 'uppercase',
-                padding: '0 8px 6px',
-              }}
-            >
-              Command Center
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-dim)', letterSpacing: '0.8px', textTransform: 'uppercase', padding: '0 8px 6px' }}>
+              Overview
             </div>
             <button
               className={`sidebar-nav-item ${activeTab === 'overview' ? 'active-purple' : ''}`}
-              onClick={() => setActiveTab('overview')}
+              onClick={() => handleSelectTab('overview')}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Sparkles size={17} />
-                <span>Executive Overview</span>
+                <Sparkles size={16} />
+                <span>Dashboard</span>
               </div>
-              <span
-                style={{
-                  fontSize: 10,
-                  background: '#EEF2FF',
-                  color: '#4F46E5',
-                  padding: '2px 6px',
-                  borderRadius: 4,
-                  fontWeight: 700,
-                }}
-              >
-                Charts
-              </span>
             </button>
           </div>
 
-          {/* Section: Treasury */}
+          {/* 2. PLAYER MANAGEMENT */}
           <div>
-            <div
-              style={{
-                fontSize: 10.5,
-                fontWeight: 800,
-                color: 'var(--text-dim)',
-                letterSpacing: '0.8px',
-                textTransform: 'uppercase',
-                padding: '0 8px 6px',
-              }}
-            >
-              Treasury Queues
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-dim)', letterSpacing: '0.8px', textTransform: 'uppercase', padding: '0 8px 6px' }}>
+              Player Management
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              {/* Topup Queue */}
-              <button
-                className={`sidebar-nav-item ${activeTab === 'topups' ? 'active-gold' : ''}`}
-                onClick={() => setActiveTab('topups')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Coins size={17} />
-                  <span>Top-Up Queue</span>
-                </div>
-                {stats.pendingTopups > 0 ? (
-                  <span
-                    style={{
-                      background: '#DC2626',
-                      color: '#FFF',
-                      borderRadius: 10,
-                      padding: '1px 7px',
-                      fontSize: 11,
-                      fontWeight: 900,
-                      boxShadow: '0 2px 6px rgba(220, 38, 38, 0.3)',
-                    }}
-                  >
-                    {stats.pendingTopups}
-                  </span>
-                ) : (
-                  <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>{topups.length}</span>
-                )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <button className={`sidebar-nav-item ${activeTab === 'players' ? 'active-blue' : ''}`} onClick={() => handleSelectTab('players')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Users size={16} /><span>Players</span></div>
               </button>
-
-              {/* Withdrawal Queue */}
-              <button
-                className={`sidebar-nav-item ${activeTab === 'withdrawals' ? 'active-blue' : ''}`}
-                onClick={() => setActiveTab('withdrawals')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <ArrowDownLeft size={17} />
-                  <span>Withdrawal Queue</span>
-                </div>
-                {stats.pendingWithdrawals > 0 ? (
-                  <span
-                    style={{
-                      background: '#2563EB',
-                      color: '#FFF',
-                      borderRadius: 10,
-                      padding: '1px 7px',
-                      fontSize: 11,
-                      fontWeight: 900,
-                      boxShadow: '0 2px 6px rgba(37, 99, 235, 0.3)',
-                    }}
-                  >
-                    {stats.pendingWithdrawals}
-                  </span>
-                ) : (
-                  <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>{withdrawals.length}</span>
-                )}
+              <button className={`sidebar-nav-item ${activeTab === 'player_verification' ? 'active-emerald' : ''}`} onClick={() => handleSelectTab('player_verification')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><ShieldCheck size={16} /><span>Player Verification</span></div>
               </button>
-
-              {/* Payment QR Code */}
-              <button
-                className={`sidebar-nav-item ${activeTab === 'qr' ? 'active-emerald' : ''}`}
-                onClick={() => setActiveTab('qr')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <QrCode size={17} />
-                  <span>Payment QR Code</span>
-                </div>
-                <span
-                  style={{
-                    fontSize: 10,
-                    background: '#D1FAE5',
-                    color: '#047857',
-                    padding: '2px 6px',
-                    borderRadius: 4,
-                    fontWeight: 700,
-                  }}
-                >
-                  Gateway
-                </span>
-              </button>
-
-              {/* Game Top-Up API & Provider Routing */}
-              <button
-                className={`sidebar-nav-item ${activeTab === 'game_topups' ? 'active-gold' : ''}`}
-                onClick={() => setActiveTab('game_topups')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/icons/topup-tournament.png"
-                    alt="Top-Up & Tournament"
-                    style={{ width: 20, height: 20, borderRadius: 5, objectFit: 'cover', flexShrink: 0 }}
-                  />
-                  <span>Game Top-Up API</span>
-                </div>
-                <span
-                  style={{
-                    fontSize: 10,
-                    background: '#FEF3C7',
-                    color: '#B45309',
-                    padding: '2px 6px',
-                    borderRadius: 4,
-                    fontWeight: 700,
-                  }}
-                >
-                  Providers
-                </span>
+              <button className={`sidebar-nav-item ${activeTab === 'blocked_players' ? 'active-gold' : ''}`} onClick={() => handleSelectTab('blocked_players')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><ShieldAlert size={16} /><span>Blocked Players</span></div>
               </button>
             </div>
           </div>
 
-          {/* Section: Game Arenas */}
+          {/* 3. GAME MANAGEMENT */}
           <div>
-            <div
-              style={{
-                fontSize: 10.5,
-                fontWeight: 800,
-                color: 'var(--text-dim)',
-                letterSpacing: '0.8px',
-                textTransform: 'uppercase',
-                padding: '0 8px 6px',
-              }}
-            >
-              Game Arenas
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-dim)', letterSpacing: '0.8px', textTransform: 'uppercase', padding: '0 8px 6px' }}>
+              Game Management
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              {/* Callbreak Arena */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <button className={`sidebar-nav-item ${activeTab === 'games' ? 'active-blue' : ''}`} onClick={() => handleSelectTab('games')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Gamepad2 size={16} /><span>Games</span></div>
+              </button>
               <button
-                className={`sidebar-nav-item ${activeTab === 'callbreak' ? 'active-blue' : ''}`}
-                onClick={() => setActiveTab('callbreak')}
+                className={`sidebar-nav-item ${activeTab === 'live_matches' || activeTab === 'callbreak' || activeTab === 'twenty_nine' || activeTab === 'ludo' ? 'active-emerald' : ''}`}
+                onClick={() => handleSelectTab('live_matches')}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/icons/callbreak.png"
-                    alt="Callbreak"
-                    style={{ width: 22, height: 22, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
-                  />
-                  <span>Callbreak Arena</span>
-                </div>
-                <span
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    background: '#EFF6FF',
-                    color: '#1D4ED8',
-                    padding: '2px 6px',
-                    borderRadius: 5,
-                  }}
-                >
-                  {serverStats?.callbreakRooms ?? 0}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Play size={16} /><span>Live Matches</span></div>
+                <span style={{ fontSize: 10.5, fontWeight: 700, background: '#ECFDF5', color: '#047857', padding: '1px 6px', borderRadius: 6 }}>
+                  {serverStats?.activeRooms ?? 0}
                 </span>
               </button>
-
-              {/* 29 Cards Arena */}
-              <button
-                className={`sidebar-nav-item ${activeTab === 'twenty_nine' ? 'active-gold' : ''}`}
-                onClick={() => setActiveTab('twenty_nine')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/icons/twenty-nine.png"
-                    alt="29 Cards"
-                    style={{ width: 22, height: 22, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
-                  />
-                  <span>29 Cards Arena</span>
-                </div>
-                <span
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    background: '#FEF3C7',
-                    color: '#B45309',
-                    padding: '2px 6px',
-                    borderRadius: 5,
-                  }}
-                >
-                  {serverStats?.twentyNineRooms ?? 0}
-                </span>
+              <button className={`sidebar-nav-item ${activeTab === 'matchmaking' ? 'active-blue' : ''}`} onClick={() => handleSelectTab('matchmaking')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Bot size={16} /><span>Matchmaking</span></div>
               </button>
-
-              {/* Ludo Arena */}
-              <button
-                className={`sidebar-nav-item ${activeTab === 'ludo' ? 'active-emerald' : ''}`}
-                onClick={() => setActiveTab('ludo')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/icons/ludo.png"
-                    alt="Ludo"
-                    style={{ width: 22, height: 22, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
-                  />
-                  <span>Ludo Arena</span>
-                </div>
-                <span
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    background: '#D1FAE5',
-                    color: '#047857',
-                    padding: '2px 6px',
-                    borderRadius: 5,
-                  }}
-                >
-                  {serverStats?.ludoRooms ?? 0}
-                </span>
+              <button className={`sidebar-nav-item ${activeTab === 'tournaments' ? 'active-gold' : ''}`} onClick={() => handleSelectTab('tournaments')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Trophy size={16} /><span>Tournaments</span></div>
+              </button>
+              <button className={`sidebar-nav-item ${activeTab === 'match_history' ? 'active-gray' : ''}`} onClick={() => handleSelectTab('match_history')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><History size={16} /><span>Match History</span></div>
               </button>
             </div>
           </div>
 
-          {/* Section: Master Operations */}
+          {/* 4. FINANCIAL MANAGEMENT */}
           <div>
-            <div
-              style={{
-                fontSize: 10.5,
-                fontWeight: 800,
-                color: 'var(--text-dim)',
-                letterSpacing: '0.8px',
-                textTransform: 'uppercase',
-                padding: '0 8px 6px',
-              }}
-            >
-              Operations & Server
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-dim)', letterSpacing: '0.8px', textTransform: 'uppercase', padding: '0 8px 6px' }}>
+              Financial Management
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <button
-                className={`sidebar-nav-item ${activeTab === 'server' ? 'active-purple' : ''}`}
-                onClick={() => setActiveTab('server')}
+                className={`sidebar-nav-item ${activeTab === 'wallet_management' || activeTab === 'qr' || activeTab === 'game_topups' ? 'active-emerald' : ''}`}
+                onClick={() => handleSelectTab('wallet_management')}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Radio size={17} />
-                  <span>Master Server Hub</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {serverStats && serverStats.activeRooms > 0 && (
-                    <span
-                      style={{
-                        fontSize: 10,
-                        fontWeight: 800,
-                        background: '#EDE9FE',
-                        color: '#6D28D9',
-                        padding: '1px 5px',
-                        borderRadius: 999,
-                      }}
-                    >
-                      {serverStats.activeRooms}
-                    </span>
-                  )}
-                  <div
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      background: isConnected ? '#059669' : '#DC2626',
-                      boxShadow: isConnected ? '0 0 6px #059669' : '0 0 6px #DC2626',
-                    }}
-                  />
-                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Wallet size={16} /><span>Wallet Management</span></div>
               </button>
-
               <button
-                className={`sidebar-nav-item ${activeTab === 'settings' ? 'active-gray' : ''}`}
-                onClick={() => setActiveTab('settings')}
+                className={`sidebar-nav-item ${activeTab === 'transactions' || activeTab === 'topups' || activeTab === 'withdrawals' ? 'active-gold' : ''}`}
+                onClick={() => handleSelectTab('transactions')}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Sliders size={17} />
-                  <span>API Settings</span>
-                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Coins size={16} /><span>Transactions</span></div>
+                {stats.pendingTopups + stats.pendingWithdrawals > 0 && (
+                  <span style={{ background: '#DC2626', color: '#FFF', borderRadius: 10, padding: '1px 7px', fontSize: 10.5, fontWeight: 900 }}>
+                    {stats.pendingTopups + stats.pendingWithdrawals}
+                  </span>
+                )}
+              </button>
+              <button className={`sidebar-nav-item ${activeTab === 'rewards_bonuses' ? 'active-gold' : ''}`} onClick={() => handleSelectTab('rewards_bonuses')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Gift size={16} /><span>Rewards &amp; Bonuses</span></div>
+              </button>
+              <button className={`sidebar-nav-item ${activeTab === 'promotions_coupons' ? 'active-purple' : ''}`} onClick={() => handleSelectTab('promotions_coupons')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Ticket size={16} /><span>Promotions &amp; Coupons</span></div>
+              </button>
+            </div>
+          </div>
+
+          {/* 5. SYSTEM MANAGEMENT */}
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-dim)', letterSpacing: '0.8px', textTransform: 'uppercase', padding: '0 8px 6px' }}>
+              System Management
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <button
+                className={`sidebar-nav-item ${activeTab === 'game_servers' || activeTab === 'server' ? 'active-purple' : ''}`}
+                onClick={() => handleSelectTab('game_servers')}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Server size={16} /><span>Game Servers</span></div>
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: isConnected ? '#059669' : '#DC2626' }} />
+              </button>
+              <button className={`sidebar-nav-item ${activeTab === 'live_monitoring' ? 'active-blue' : ''}`} onClick={() => handleSelectTab('live_monitoring')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Radio size={16} /><span>Live Monitoring</span></div>
+              </button>
+              <button className={`sidebar-nav-item ${activeTab === 'database_logs' ? 'active-gray' : ''}`} onClick={() => handleSelectTab('database_logs')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Database size={16} /><span>Database &amp; Logs</span></div>
+              </button>
+            </div>
+          </div>
+
+          {/* 6. ANALYTICS & REPORTS */}
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-dim)', letterSpacing: '0.8px', textTransform: 'uppercase', padding: '0 8px 6px' }}>
+              Analytics &amp; Reports
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <button className={`sidebar-nav-item ${activeTab === 'analytics' ? 'active-purple' : ''}`} onClick={() => handleSelectTab('analytics')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><BarChart3 size={16} /><span>Analytics</span></div>
+              </button>
+              <button className={`sidebar-nav-item ${activeTab === 'reports' ? 'active-blue' : ''}`} onClick={() => handleSelectTab('reports')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><FileText size={16} /><span>Reports</span></div>
+              </button>
+              <button className={`sidebar-nav-item ${activeTab === 'complaints_disputes' ? 'active-gold' : ''}`} onClick={() => handleSelectTab('complaints_disputes')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><MessageSquareWarning size={16} /><span>Complaints &amp; Disputes</span></div>
+              </button>
+            </div>
+          </div>
+
+          {/* 7. ADMINISTRATION */}
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-dim)', letterSpacing: '0.8px', textTransform: 'uppercase', padding: '0 8px 6px' }}>
+              Administration
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <button className={`sidebar-nav-item ${activeTab === 'notifications' ? 'active-blue' : ''}`} onClick={() => handleSelectTab('notifications')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Bell size={16} /><span>Notifications</span></div>
+              </button>
+              <button className={`sidebar-nav-item ${activeTab === 'staff_roles' ? 'active-purple' : ''}`} onClick={() => handleSelectTab('staff_roles')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><UserCog size={16} /><span>Staff &amp; Roles</span></div>
+              </button>
+              <button className={`sidebar-nav-item ${activeTab === 'settings' ? 'active-gray' : ''}`} onClick={() => handleSelectTab('settings')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Sliders size={16} /><span>Settings</span></div>
+              </button>
+              <button className={`sidebar-nav-item ${activeTab === 'audit_logs' ? 'active-gray' : ''}`} onClick={() => handleSelectTab('audit_logs')}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><FileCheck2 size={16} /><span>Audit Logs</span></div>
+              </button>
+              <button className="sidebar-nav-item" onClick={handleAdminLogout}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#DC2626' }}><XCircle size={16} /><span>Lock / Sign Out ({adminUserEmail || 'Admin'})</span></div>
               </button>
             </div>
           </div>
@@ -839,7 +932,7 @@ export default function AdminDashboard() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/logo.png"
+              src="/icons/admin_icon.png"
               alt="Admin Avatar"
               style={{
                 width: 32,
@@ -850,44 +943,43 @@ export default function AdminDashboard() {
               }}
             />
             <div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-main)' }}>Admin Master</div>
-              <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>Authorized Node</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-main)', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {adminUserEmail || 'Admin Master'}
+              </div>
+              <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>Super Admin</div>
             </div>
           </div>
-          <div
-            style={{
-              fontSize: 10,
-              background: '#FFFFFF',
-              color: 'var(--text-muted)',
-              padding: '2px 6px',
-              borderRadius: 4,
-              fontWeight: 700,
-              border: '1px solid var(--border-subtle)',
-            }}
+          <button
+            type="button"
+            onClick={handleAdminLogout}
+            title="Sign Out"
+            className="btn-outline"
+            style={{ padding: '5px 8px', fontSize: 11, color: '#DC2626', borderColor: '#FECACA', background: '#FEF2F2' }}
           >
-            v1.2.0
-          </div>
+            <LogOut size={13} />
+          </button>
         </div>
       </aside>
 
       {/* ── 2. CENTER WORKSPACE ─────────────────────────────────────────────── */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        {/* Top Platform-by-Platform Live Preview & Watching Bar */}
+        {/* Top Command Bar */}
         <TopPlatformBar
           activeTab={activeTab}
-          onSelectTab={setActiveTab}
+          platformScope={platformScope}
           isConnected={isConnected}
           loading={loading}
           autoRefresh={autoRefresh}
           onToggleAutoRefresh={() => setAutoRefresh(!autoRefresh)}
           onRefresh={fetchData}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
           lastSynced={lastSynced}
           serverStats={serverStats}
           stats={stats}
         />
 
         {/* Main Content Body */}
-        <main style={{ flex: 1, padding: '24px 28px', width: '100%' }}>
+        <main className="admin-main">
           {/* Top KPI Cards (Clean White with Colored Accents) */}
           {activeTab !== 'overview' && (
           <section
@@ -984,22 +1076,94 @@ export default function AdminDashboard() {
           </section>
           )}
 
-          {/* ── TAB 0: EXECUTIVE ANALYTICS OVERVIEW ───────────────────────────── */}
-          {activeTab === 'overview' && (
+          {/* ── TAB 0: EXECUTIVE ANALYTICS OVERVIEW & ANALYTICS ───────────────── */}
+          {(activeTab === 'overview' || activeTab === 'analytics') && (
             <AnalyticsOverview
               isConnected={isConnected}
               serverStats={serverStats}
               stats={stats}
-              rooms={rooms}
+              rooms={
+                platformScope === 'callbreak' || platformScope === 'twenty_nine' || platformScope === 'ludo'
+                  ? rooms.filter((r) => r.game === platformScope)
+                  : rooms
+              }
               topups={topups}
               withdrawals={withdrawals}
-              onSelectTab={setActiveTab}
+              onSelectTab={handleSelectTab}
               onInspectRoom={(room) => setSelectedRoomForInspection(room)}
             />
           )}
 
+          {/* ── MODULE PAGES (Players, Games, Financial Extras, System, Reports, Admin) ── */}
+          {(activeTab === 'players' ||
+            activeTab === 'player_verification' ||
+            activeTab === 'blocked_players' ||
+            activeTab === 'games' ||
+            activeTab === 'matchmaking' ||
+            activeTab === 'tournaments' ||
+            activeTab === 'match_history' ||
+            activeTab === 'rewards_bonuses' ||
+            activeTab === 'promotions_coupons' ||
+            activeTab === 'database_logs' ||
+            activeTab === 'reports' ||
+            activeTab === 'complaints_disputes' ||
+            activeTab === 'notifications' ||
+            activeTab === 'staff_roles' ||
+            activeTab === 'audit_logs') && (
+            <ModulePages
+              serverUrl={serverUrl}
+              activeTab={activeTab}
+              platformScope={platformScope}
+              serverStats={serverStats}
+              rooms={rooms}
+              onSelectTab={handleSelectTab}
+              onSelectPlatformScope={handleSelectPlatformScope}
+              showToast={showToast}
+            />
+          )}
+
+          {/* ── TRANSACTIONS SUB-SWITCHER (Top-Ups vs Withdrawals) ────────────── */}
+          {(activeTab === 'transactions' || activeTab === 'topups' || activeTab === 'withdrawals') && (
+            <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setActiveTab('topups')}
+                className={activeTab === 'topups' || activeTab === 'transactions' ? 'btn-gold' : 'btn-outline'}
+              >
+                <Coins size={15} /> Deposit Top-Ups ({stats.pendingTopups} Pending)
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('withdrawals')}
+                className={activeTab === 'withdrawals' ? 'btn-blue' : 'btn-outline'}
+              >
+                <ArrowDownLeft size={15} /> Withdrawal Payouts ({stats.pendingWithdrawals} Pending)
+              </button>
+            </div>
+          )}
+
+          {/* ── WALLET MANAGEMENT SUB-SWITCHER (Payment QR vs Game Top-Up API) ── */}
+          {(activeTab === 'wallet_management' || activeTab === 'qr' || activeTab === 'game_topups') && (
+            <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setActiveTab('qr')}
+                className={activeTab === 'qr' || activeTab === 'wallet_management' ? 'btn-emerald' : 'btn-outline'}
+              >
+                <QrCode size={15} /> Payment QR &amp; Gateway
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('game_topups')}
+                className={activeTab === 'game_topups' ? 'btn-gold' : 'btn-outline'}
+              >
+                <Coins size={15} /> Game Top-Up API &amp; Providers
+              </button>
+            </div>
+          )}
+
           {/* ── TAB 1: TOP-UP REQUESTS ────────────────────────────────────────── */}
-          {activeTab === 'topups' && (
+          {(activeTab === 'topups' || activeTab === 'transactions') && (
             <div className="glass-panel" style={{ padding: 22 }}>
               <div
                 style={{
@@ -1099,8 +1263,9 @@ export default function AdminDashboard() {
                             </span>
                           </td>
                           <td>
-                            <span style={{ fontWeight: 900, color: '#D97706', fontSize: 14 }} className="font-mono">
-                              🪙 {t.amountCoins}
+                            <span style={{ fontWeight: 900, color: '#D97706', fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 5 }} className="font-mono">
+                              <Coins size={14} color="#D97706" />
+                              {t.amountCoins}
                             </span>
                             <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>NPR {t.amountNpr}</div>
                           </td>
@@ -1260,10 +1425,15 @@ export default function AdminDashboard() {
                             </span>
                           </td>
                           <td>
-                            <span style={{ fontWeight: 800, color: '#DC2626' }} className="font-mono">
-                              🪙 {w.amountCoins}
+                            <span style={{ fontWeight: 800, color: '#DC2626', display: 'inline-flex', alignItems: 'center', gap: 5 }} className="font-mono">
+                              <Coins size={14} color="#DC2626" />
+                              {w.amountCoins}
                             </span>
-                            <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Fee: 🪙{w.feeCoins}</div>
+                            <div style={{ fontSize: 11, color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                              <span>Fee:</span>
+                              <Coins size={11} color="#64748B" />
+                              <span>{w.feeCoins}</span>
+                            </div>
                           </td>
                           <td>
                             <span style={{ fontWeight: 900, color: '#059669', fontSize: 15 }} className="font-mono">
@@ -1345,7 +1515,7 @@ export default function AdminDashboard() {
           )}
 
           {/* ── TAB 3: PAYMENT QR & GATEWAY SETTINGS ──────────────────────────── */}
-          {activeTab === 'qr' && (
+          {(activeTab === 'qr' || activeTab === 'wallet_management') && (
             <div className="glass-panel" style={{ padding: 26 }}>
               <div
                 style={{
@@ -1563,7 +1733,12 @@ export default function AdminDashboard() {
           )}
 
           {/* ── TAB 4: LIVE GAME SERVER & ROOMS (TRI-GAME) ────────────────────── */}
-          {activeTab === 'server' && (
+          {(activeTab === 'server' ||
+            activeTab === 'game_servers' ||
+            ((activeTab === 'live_matches' || activeTab === 'live_monitoring') &&
+              platformScope !== 'callbreak' &&
+              platformScope !== 'twenty_nine' &&
+              platformScope !== 'ludo')) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
               {/* Top Banner & Header */}
               <div className="glass-panel" style={{ padding: 24 }}>
@@ -2118,25 +2293,50 @@ export default function AdminDashboard() {
                     </h3>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: '#F8FAFC', borderRadius: 6 }}>
-                      <span>🆓 Free Tier</span>
-                      <span className="font-mono">0 🪙 Entry • Casual / Training</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', background: '#F8FAFC', borderRadius: 6 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Sparkles size={14} color="#059669" />
+                        Free Tier
+                      </span>
+                      <span className="font-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        0 <Coins size={12} color="#D97706" /> Entry • Casual / Training
+                      </span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: '#F8FAFC', borderRadius: 6 }}>
-                      <span>🥉 Bronze Table</span>
-                      <span className="font-mono">50 🪙 Entry • 170 🪙 Pot</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', background: '#F8FAFC', borderRadius: 6 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Medal size={14} color="#B45309" />
+                        Bronze Table
+                      </span>
+                      <span className="font-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        50 <Coins size={12} color="#D97706" /> Entry • 170 <Coins size={12} color="#D97706" /> Pot
+                      </span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: '#F8FAFC', borderRadius: 6 }}>
-                      <span>🥈 Silver Table</span>
-                      <span className="font-mono">200 🪙 Entry • 680 🪙 Pot</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', background: '#F8FAFC', borderRadius: 6 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Medal size={14} color="#64748B" />
+                        Silver Table
+                      </span>
+                      <span className="font-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        200 <Coins size={12} color="#D97706" /> Entry • 680 <Coins size={12} color="#D97706" /> Pot
+                      </span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: '#F8FAFC', borderRadius: 6 }}>
-                      <span>🥇 Gold Table</span>
-                      <span className="font-mono">500 🪙 Entry • 1,700 🪙 Pot</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', background: '#F8FAFC', borderRadius: 6 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Medal size={14} color="#D97706" />
+                        Gold Table
+                      </span>
+                      <span className="font-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        500 <Coins size={12} color="#D97706" /> Entry • 1,700 <Coins size={12} color="#D97706" /> Pot
+                      </span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: '#F8FAFC', borderRadius: 6 }}>
-                      <span>💎 Platinum Table</span>
-                      <span className="font-mono">2,000 🪙 Entry • 6,800 🪙 Pot</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', background: '#F8FAFC', borderRadius: 6 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Gem size={14} color="#7C3AED" />
+                        Platinum Table
+                      </span>
+                      <span className="font-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        2,000 <Coins size={12} color="#D97706" /> Entry • 6,800 <Coins size={12} color="#D97706" /> Pot
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -2145,7 +2345,8 @@ export default function AdminDashboard() {
           )}
 
           {/* ── TAB: CALLBREAK ARENA ─────────────────────────────────────────── */}
-          {activeTab === 'callbreak' && (
+          {(activeTab === 'callbreak' ||
+            ((activeTab === 'live_matches' || activeTab === 'live_monitoring') && platformScope === 'callbreak')) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
               {/* Header Banner */}
               <div className="glass-panel" style={{ padding: 24, borderTop: '4px solid #2563EB' }}>
@@ -2343,7 +2544,8 @@ export default function AdminDashboard() {
           )}
 
           {/* ── TAB: 29 CARDS ARENA ───────────────────────────────────────────── */}
-          {activeTab === 'twenty_nine' && (
+          {(activeTab === 'twenty_nine' ||
+            ((activeTab === 'live_matches' || activeTab === 'live_monitoring') && platformScope === 'twenty_nine')) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
               {/* Header Banner */}
               <div className="glass-panel" style={{ padding: 24, borderTop: '4px solid #D97706' }}>
@@ -2552,7 +2754,8 @@ export default function AdminDashboard() {
           )}
 
           {/* ── TAB: LUDO ARENA ──────────────────────────────────────────────── */}
-          {activeTab === 'ludo' && (
+          {(activeTab === 'ludo' ||
+            ((activeTab === 'live_matches' || activeTab === 'live_monitoring') && platformScope === 'ludo')) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
               {/* Header Banner */}
               <div className="glass-panel" style={{ padding: 24, borderTop: '4px solid #059669' }}>
@@ -2817,6 +3020,28 @@ export default function AdminDashboard() {
                   </span>
                 </div>
 
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 6 }}>
+                    ADMIN API KEY (X-Admin-Key)
+                  </label>
+                  <input
+                    type="password"
+                    placeholder="Optional — matches ADMIN_API_KEY on server"
+                    value={adminKey}
+                    onChange={(e) => setAdminKey(e.target.value)}
+                    style={{
+                      width: '100%',
+                      background: '#FFFFFF',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: 10,
+                      padding: '11px 15px',
+                      color: 'var(--text-main)',
+                      fontSize: 13.5,
+                      outline: 'none',
+                    }}
+                  />
+                </div>
+
                 <div style={{ display: 'flex', gap: 10 }}>
                   <button
                     className="btn-gold"
@@ -2837,6 +3062,56 @@ export default function AdminDashboard() {
                   >
                     Reset to Production
                   </button>
+                </div>
+
+                <hr style={{ border: 'none', borderTop: '1px solid var(--border-subtle)', margin: '8px 0' }} />
+
+                <div>
+                  <h3 style={{ fontSize: 15, fontWeight: 800, marginBottom: 6, color: 'var(--text-main)' }}>
+                    Device & Player Bans ({bans.length})
+                  </h3>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+                    <input
+                      type="text"
+                      placeholder="Device ID (e.g. android-device-uuid)"
+                      value={banDeviceInput}
+                      onChange={(e) => setBanDeviceInput(e.target.value)}
+                      style={{ width: '100%', background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: 8, padding: '9px 12px', fontSize: 13 }}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Player ID (optional)"
+                      value={banPlayerInput}
+                      onChange={(e) => setBanPlayerInput(e.target.value)}
+                      style={{ width: '100%', background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: 8, padding: '9px 12px', fontSize: 13 }}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Ban reason"
+                      value={banReasonInput}
+                      onChange={(e) => setBanReasonInput(e.target.value)}
+                      style={{ width: '100%', background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: 8, padding: '9px 12px', fontSize: 13 }}
+                    />
+                    <button className="btn-gold" onClick={handleCreateBan}>
+                      Ban Device / Player
+                    </button>
+                  </div>
+
+                  {bans.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {bans.map((b) => (
+                        <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', border: '1px solid #E2E8F0', borderRadius: 8, background: '#F8FAFC' }}>
+                          <div style={{ fontSize: 12 }}>
+                            <div><strong>{b.deviceId || b.playerId}</strong></div>
+                            <div style={{ color: 'var(--text-muted)' }}>{b.reason}</div>
+                          </div>
+                          <button className="btn-secondary" onClick={() => handleRemoveBan(b.id)}>
+                            Unban
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -2881,9 +3156,9 @@ export default function AdminDashboard() {
             </span>
             <button
               onClick={() => setActiveTab('qr')}
-              style={{ background: 'none', border: 'none', color: '#D97706', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+              style={{ background: 'none', border: 'none', color: '#D97706', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3 }}
             >
-              Edit ↗
+              Edit <ArrowUpRight size={12} />
             </button>
           </div>
 
@@ -2990,21 +3265,41 @@ export default function AdminDashboard() {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7, fontSize: 11.5 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', background: '#FFFFFF', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-              <span style={{ fontWeight: 600 }}>🥉 Bronze</span>
-              <span className="font-mono" style={{ color: '#D97706', fontWeight: 700 }}>50 🪙</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 8px', background: '#FFFFFF', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+              <span style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Medal size={14} color="#B45309" />
+                Bronze
+              </span>
+              <span className="font-mono" style={{ color: '#D97706', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                50 <Coins size={13} color="#D97706" />
+              </span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', background: '#FFFFFF', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-              <span style={{ fontWeight: 600 }}>🥈 Silver</span>
-              <span className="font-mono" style={{ color: '#0284C7', fontWeight: 700 }}>200 🪙</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 8px', background: '#FFFFFF', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+              <span style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Medal size={14} color="#64748B" />
+                Silver
+              </span>
+              <span className="font-mono" style={{ color: '#0284C7', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                200 <Coins size={13} color="#D97706" />
+              </span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', background: '#FFFFFF', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-              <span style={{ fontWeight: 600 }}>🥇 Gold</span>
-              <span className="font-mono" style={{ color: '#D97706', fontWeight: 700 }}>500 🪙</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 8px', background: '#FFFFFF', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+              <span style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Medal size={14} color="#D97706" />
+                Gold
+              </span>
+              <span className="font-mono" style={{ color: '#D97706', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                500 <Coins size={13} color="#D97706" />
+              </span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', background: '#FFFFFF', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-              <span style={{ fontWeight: 600 }}>💎 Platinum</span>
-              <span className="font-mono" style={{ color: '#7C3AED', fontWeight: 700 }}>2,000 🪙</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 8px', background: '#FFFFFF', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+              <span style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Gem size={14} color="#7C3AED" />
+                Platinum
+              </span>
+              <span className="font-mono" style={{ color: '#7C3AED', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                2,000 <Coins size={13} color="#D97706" />
+              </span>
             </div>
           </div>
           <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 8, textAlign: 'center' }}>

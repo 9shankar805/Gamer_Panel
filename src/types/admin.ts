@@ -1,7 +1,45 @@
 export type GamePlatformId = 'callbreak' | 'twenty_nine' | 'ludo';
 
+export type PlatformScope =
+  | 'all'
+  | 'callbreak'
+  | 'twenty_nine'
+  | 'ludo'
+  | 'topup_tourney'
+  | 'blocky_quest';
+
 export type AdminTab =
+  // OVERVIEW
   | 'overview'
+  // PLAYER MANAGEMENT
+  | 'players'
+  | 'player_verification'
+  | 'blocked_players'
+  // GAME MANAGEMENT
+  | 'games'
+  | 'live_matches'
+  | 'matchmaking'
+  | 'tournaments'
+  | 'match_history'
+  // FINANCIAL MANAGEMENT
+  | 'wallet_management'
+  | 'transactions'
+  | 'rewards_bonuses'
+  | 'promotions_coupons'
+  // SYSTEM MANAGEMENT
+  | 'game_servers'
+  | 'live_monitoring'
+  | 'database_logs'
+  // ANALYTICS & REPORTS
+  | 'analytics'
+  | 'reports'
+  | 'complaints_disputes'
+  // ADMINISTRATION
+  | 'notifications'
+  | 'staff_roles'
+  | 'settings'
+  | 'audit_logs'
+  // LEGACY / DIRECT SUB-VIEWS
   | 'qr'
   | 'topups'
   | 'game_topups'
@@ -9,8 +47,7 @@ export type AdminTab =
   | 'server'
   | 'callbreak'
   | 'twenty_nine'
-  | 'ludo'
-  | 'settings';
+  | 'ludo';
 
 export interface RoomPlayer {
   seat: number;

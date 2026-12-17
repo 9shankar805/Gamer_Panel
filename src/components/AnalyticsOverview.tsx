@@ -270,7 +270,7 @@ export default function AnalyticsOverview({
       <section
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))',
           gap: 14,
         }}
       >
@@ -347,7 +347,7 @@ export default function AnalyticsOverview({
       <section
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
           gap: 16,
         }}
       >
@@ -458,7 +458,7 @@ export default function AnalyticsOverview({
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 24, padding: '16px 0' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 20, padding: '16px 0' }}>
             <svg width="144" height="144" viewBox="0 0 144 144" style={{ flexShrink: 0 }}>
               <circle
                 cx="72"
