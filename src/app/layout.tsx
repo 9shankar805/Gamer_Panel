@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Callbreak Operations Hub — Game & Finance Admin",
-  description: "Real-time game monitoring, QR payment configuration, and financial management for Callbreak Multiplayer.",
+  title: "Tri-Game Arena — Operations & Platform Monitoring Hub",
+  description:
+    "Unified real-time monitoring, live table inspection, treasury queues, payment gateway configuration, and server telemetry for Callbreak, 29 Cards, and Ludo.",
 };
 
 export default function RootLayout({

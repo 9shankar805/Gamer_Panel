@@ -38,121 +38,22 @@ import {
   Shield
 } from 'lucide-react';
 import GameTopUpAdminPanel from '../components/GameTopUpAdminPanel';
-
-// ── Types ───────────────────────────────────────────────────────────────────
-
-interface RoomPlayer {
-  seat: number;
-  name: string;
-  isHuman: boolean;
-  bid?: number;
-  tricksWon?: number;
-  totalScore?: number;
-  color?: string;
-}
-
-interface RoomDetail {
-  game: 'callbreak' | 'twenty_nine' | 'ludo';
-  code: string;
-  isPrivate: boolean;
-  stake: string;
-  stakeFee: number;
-  started: boolean;
-  currentRound: number;
-  phase: string;
-  playerCount: number;
-  players: RoomPlayer[];
-  createdAt: string;
-  duration: string;
-}
-
-interface ServerStatsData {
-  uptime: string;
-  uptimeSeconds: number;
-  activeRooms: number;
-  playersInGame: number;
-  playersInQueue: number;
-  totalMatchesStarted: number;
-  totalConnections: number;
-  goroutines: number;
-  memoryAllocMB: string;
-  goVersion: string;
-
-  callbreakRooms?: number;
-  callbreakPlayers?: number;
-  callbreakQueue?: number;
-
-  twentyNineRooms?: number;
-  twentyNinePlayers?: number;
-  twentyNineQueue?: number;
-
-  ludoRooms?: number;
-  ludoPlayers?: number;
-  ludoQueue?: number;
-
-  pendingTopups?: number;
-  pendingWithdrawals?: number;
-  totalApprovedVolume?: number;
-  totalPayouts?: number;
-}
-
-interface PaymentConfig {
-  qrImageBase64: string;
-  paymentMethod: string;
-  accountName: string;
-  accountNumber: string;
-  instructions: string;
-  coinRate: number;
-}
-
-interface TopupRecord {
-  id: string;
-  playerId: string;
-  playerName: string;
-  amountCoins: number;
-  amountNpr: number;
-  paymentMethod: string;
-  txReference: string;
-  screenshotBase64: string;
-  status: 'pending' | 'approved' | 'rejected';
-  rejectionReason?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface WithdrawRecord {
-  id: string;
-  playerId: string;
-  playerName: string;
-  amountCoins: number;
-  feeCoins: number;
-  netNpr: number;
-  paymentMethod: string;
-  accountName: string;
-  accountNumber: string;
-  status: 'pending' | 'completed' | 'rejected';
-  rejectionReason?: string;
-  txReference?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface AdminStats {
-  pendingTopups: number;
-  approvedTopups: number;
-  pendingWithdrawals: number;
-  completedWithdrawals: number;
-  totalTopupVolume: number;
-  totalWithdrawVolume: number;
-  totalTopupRequests: number;
-  totalWithdrawRequests: number;
-}
+import TopPlatformBar from '../components/TopPlatformBar';
+import type {
+  AdminStats,
+  AdminTab,
+  PaymentConfig,
+  RoomDetail,
+  ServerStatsData,
+  TopupRecord,
+  WithdrawRecord,
+} from '../types/admin';
 
 // ── Component ───────────────────────────────────────────────────────────────
 
 export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState<'qr' | 'topups' | 'game_topups' | 'withdrawals' | 'server' | 'callbreak' | 'twenty_nine' | 'ludo' | 'settings'>('topups');
-  const [serverUrl, setServerUrl] = useState('http://localhost:8080');
+  const [activeTab, setActiveTab] = useState<AdminTab>('topups');
+  const [serverUrl, setServerUrl] = useState('http://209.50.241.46:8089');
   const [isConnected, setIsConnected] = useState(false);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -638,7 +539,12 @@ export default function AdminDashboard() {
                 onClick={() => setActiveTab('game_topups')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Coins size={17} />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/icons/topup-tournament.png"
+                    alt="Top-Up & Tournament"
+                    style={{ width: 20, height: 20, borderRadius: 5, objectFit: 'cover', flexShrink: 0 }}
+                  />
                   <span>Game Top-Up API</span>
                 </div>
                 <span
@@ -678,7 +584,12 @@ export default function AdminDashboard() {
                 onClick={() => setActiveTab('callbreak')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ fontSize: 16 }}>♠</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/icons/callbreak.png"
+                    alt="Callbreak"
+                    style={{ width: 22, height: 22, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
+                  />
                   <span>Callbreak Arena</span>
                 </div>
                 <span
@@ -701,7 +612,12 @@ export default function AdminDashboard() {
                 onClick={() => setActiveTab('twenty_nine')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ fontSize: 16 }}>🂡</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/icons/twenty-nine.png"
+                    alt="29 Cards"
+                    style={{ width: 22, height: 22, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
+                  />
                   <span>29 Cards Arena</span>
                 </div>
                 <span
@@ -724,7 +640,12 @@ export default function AdminDashboard() {
                 onClick={() => setActiveTab('ludo')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ fontSize: 16 }}>🎲</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/icons/ludo.png"
+                    alt="Ludo"
+                    style={{ width: 22, height: 22, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
+                  />
                   <span>Ludo Arena</span>
                 </div>
                 <span
@@ -913,88 +834,19 @@ export default function AdminDashboard() {
 
       {/* ── 2. CENTER WORKSPACE ─────────────────────────────────────────────── */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        {/* Top Header Bar */}
-        <header
-          style={{
-            background: 'rgba(255, 255, 255, 0.92)',
-            borderBottom: '1px solid var(--border-subtle)',
-            backdropFilter: 'blur(16px)',
-            padding: '14px 28px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            position: 'sticky',
-            top: 0,
-            zIndex: 40,
-          }}
-        >
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 13, color: 'var(--text-dim)', fontWeight: 600 }}>Tri-Game Operations /</span>
-              <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--gold-primary)' }}>
-                {activeTab === 'topups' && 'Top-Up Request Queue'}
-                {activeTab === 'game_topups' && 'Game Top-Up API & Provider Routing'}
-                {activeTab === 'withdrawals' && 'Withdrawal Payout Queue'}
-                {activeTab === 'qr' && 'Payment QR Code & Gateway'}
-                {activeTab === 'server' && 'Master Game Server & Matchmaking'}
-                {activeTab === 'callbreak' && 'Callbreak ♠ Engine & Live Tables'}
-                {activeTab === 'twenty_nine' && '29 Cards 🂡 Engine & Live Tables'}
-                {activeTab === 'ludo' && 'Ludo 🎲 Engine & Live Tables'}
-                {activeTab === 'settings' && 'System API Settings'}
-              </span>
-            </div>
-            <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-              {activeTab === 'topups' && 'Verify player deposit references and approve instant coin top-ups.'}
-              {activeTab === 'game_topups' && 'Manage external top-up orders, retry failed dispatches, and route packages across MooGold, Smile One, and Reloadly.'}
-              {activeTab === 'withdrawals' && 'Process player winnings to eSewa, Khalti, or Bank accounts.'}
-              {activeTab === 'qr' && 'Manage live merchant QR code and payment receiver instructions.'}
-              {activeTab === 'server' && 'Authoritative multi-game monitor, matchmaking pools, and broadcast.'}
-              {activeTab === 'callbreak' && '52-card trick taking engine with spade trumps and 5-round scoring.'}
-              {activeTab === 'twenty_nine' && '32-card auction bidding engine (16-28), secret trump, and ±6 pips set scoring.'}
-              {activeTab === 'ludo' && '2-4 player board engine with 57-step track, 8 safe zones, cut mechanics and 15s turn timer.'}
-              {activeTab === 'settings' && 'Configure backend server URL and diagnostic connection tests.'}
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {/* Server Online Badge */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 7,
-                padding: '5px 12px',
-                borderRadius: 30,
-                background: isConnected ? '#ECFDF5' : '#FEE2E2',
-                border: `1px solid ${isConnected ? '#A7F3D0' : '#FECACA'}`,
-              }}
-            >
-              <div
-                className={isConnected ? 'animate-pulse-dot' : ''}
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: '50%',
-                  background: isConnected ? '#059669' : '#DC2626',
-                }}
-              />
-              <span style={{ fontSize: 11.5, fontWeight: 700, color: isConnected ? '#047857' : '#B91C1C' }}>
-                {isConnected ? 'Game Engine Online' : 'Engine Disconnected'}
-              </span>
-            </div>
-
-            {/* Sync Now */}
-            <button
-              className="btn-secondary"
-              onClick={fetchData}
-              style={{ fontSize: 12, padding: '6px 12px' }}
-              disabled={loading}
-            >
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-              Sync
-            </button>
-          </div>
-        </header>
+        {/* Top Platform-by-Platform Live Preview & Watching Bar */}
+        <TopPlatformBar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          isConnected={isConnected}
+          loading={loading}
+          autoRefresh={autoRefresh}
+          onToggleAutoRefresh={() => setAutoRefresh(!autoRefresh)}
+          onRefresh={fetchData}
+          lastSynced={lastSynced}
+          serverStats={serverStats}
+          stats={stats}
+        />
 
         {/* Main Content Body */}
         <main style={{ flex: 1, padding: '24px 28px', width: '100%' }}>
@@ -2260,7 +2112,7 @@ export default function AdminDashboard() {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span className="font-mono" style={{ fontSize: 11, background: '#F1F5F9', padding: '5px 10px', borderRadius: 6, fontWeight: 700, color: '#2563EB' }}>
-                      ws://localhost:8080/ws/callbreak
+                      ws://209.50.241.46:8089/ws/callbreak
                     </span>
                     <button className="btn-outline" style={{ fontSize: 12, padding: '6px 12px' }} onClick={() => fetchData()}>
                       <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
@@ -2458,7 +2310,7 @@ export default function AdminDashboard() {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span className="font-mono" style={{ fontSize: 11, background: '#F1F5F9', padding: '5px 10px', borderRadius: 6, fontWeight: 700, color: '#D97706' }}>
-                      ws://localhost:8080/ws/twenty_nine
+                      ws://209.50.241.46:8089/ws/twenty_nine
                     </span>
                     <button className="btn-outline" style={{ fontSize: 12, padding: '6px 12px' }} onClick={() => fetchData()}>
                       <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
@@ -2667,7 +2519,7 @@ export default function AdminDashboard() {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span className="font-mono" style={{ fontSize: 11, background: '#F1F5F9', padding: '5px 10px', borderRadius: 6, fontWeight: 700, color: '#059669' }}>
-                      ws://localhost:8080/ws/ludo
+                      ws://209.50.241.46:8089/ws/ludo
                     </span>
                     <button className="btn-outline" style={{ fontSize: 12, padding: '6px 12px' }} onClick={() => fetchData()}>
                       <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
@@ -2907,7 +2759,7 @@ export default function AdminDashboard() {
                     }}
                   />
                   <span style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4, display: 'block' }}>
-                    Authoritative server URL (default: <code>http://localhost:8080</code>).
+                    Authoritative server URL (default: <code>http://209.50.241.46:8089</code>).
                   </span>
                 </div>
 
@@ -2924,12 +2776,12 @@ export default function AdminDashboard() {
                   <button
                     className="btn-secondary"
                     onClick={() => {
-                      setServerUrl('http://localhost:8080');
+                      setServerUrl('http://209.50.241.46:8089');
                       fetchData();
-                      showToast('Reset to http://localhost:8080');
+                      showToast('Reset to http://209.50.241.46:8089');
                     }}
                   >
-                    Reset to Localhost
+                    Reset to Production
                   </button>
                 </div>
               </div>
