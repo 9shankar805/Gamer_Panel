@@ -1,6 +1,7 @@
 export type GamePlatformId = 'callbreak' | 'twenty_nine' | 'ludo';
 
 export type AdminTab =
+  | 'overview'
   | 'qr'
   | 'topups'
   | 'game_topups'

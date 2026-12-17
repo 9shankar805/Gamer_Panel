@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import GameTopUpAdminPanel from '../components/GameTopUpAdminPanel';
 import TopPlatformBar from '../components/TopPlatformBar';
+import AnalyticsOverview from '../components/AnalyticsOverview';
 import type {
   AdminStats,
   AdminTab,
@@ -52,7 +53,7 @@ import type {
 // ── Component ───────────────────────────────────────────────────────────────
 
 export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState<AdminTab>('topups');
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [serverUrl, setServerUrl] = useState('http://209.50.241.46:8089');
   const [isConnected, setIsConnected] = useState(false);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
@@ -439,6 +440,43 @@ export default function AdminDashboard() {
             gap: 20,
           }}
         >
+          {/* Section: Command Center */}
+          <div>
+            <div
+              style={{
+                fontSize: 10.5,
+                fontWeight: 800,
+                color: 'var(--text-dim)',
+                letterSpacing: '0.8px',
+                textTransform: 'uppercase',
+                padding: '0 8px 6px',
+              }}
+            >
+              Command Center
+            </div>
+            <button
+              className={`sidebar-nav-item ${activeTab === 'overview' ? 'active-purple' : ''}`}
+              onClick={() => setActiveTab('overview')}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Sparkles size={17} />
+                <span>Executive Overview</span>
+              </div>
+              <span
+                style={{
+                  fontSize: 10,
+                  background: '#EEF2FF',
+                  color: '#4F46E5',
+                  padding: '2px 6px',
+                  borderRadius: 4,
+                  fontWeight: 700,
+                }}
+              >
+                Charts
+              </span>
+            </button>
+          </div>
+
           {/* Section: Treasury */}
           <div>
             <div
@@ -851,6 +889,7 @@ export default function AdminDashboard() {
         {/* Main Content Body */}
         <main style={{ flex: 1, padding: '24px 28px', width: '100%' }}>
           {/* Top KPI Cards (Clean White with Colored Accents) */}
+          {activeTab !== 'overview' && (
           <section
             style={{
               display: 'grid',
@@ -943,6 +982,21 @@ export default function AdminDashboard() {
               </p>
             </div>
           </section>
+          )}
+
+          {/* ── TAB 0: EXECUTIVE ANALYTICS OVERVIEW ───────────────────────────── */}
+          {activeTab === 'overview' && (
+            <AnalyticsOverview
+              isConnected={isConnected}
+              serverStats={serverStats}
+              stats={stats}
+              rooms={rooms}
+              topups={topups}
+              withdrawals={withdrawals}
+              onSelectTab={setActiveTab}
+              onInspectRoom={(room) => setSelectedRoomForInspection(room)}
+            />
+          )}
 
           {/* ── TAB 1: TOP-UP REQUESTS ────────────────────────────────────────── */}
           {activeTab === 'topups' && (

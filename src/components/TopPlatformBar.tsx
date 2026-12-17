@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { RefreshCw, Radio, Coins, Users, Gamepad2, Server, Activity } from 'lucide-react';
+import { RefreshCw, Coins, Users, Gamepad2, Server, Activity } from 'lucide-react';
 import type { AdminStats, AdminTab, ServerStatsData } from '../types/admin';
 
 interface TopPlatformBarProps {
