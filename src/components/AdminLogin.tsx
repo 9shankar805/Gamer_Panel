@@ -55,7 +55,7 @@ export default function AdminLogin({
     { name: 'Callbreak', icon: '/icons/callbreak.png' },
     { name: '29 Cards', icon: '/icons/twenty-nine.png' },
     { name: 'Ludo Arena', icon: '/icons/ludo.png' },
-    { name: 'Top-Up & Tourney', icon: '/icons/topup-tournament.png' },
+    { name: 'TnT APP', icon: '/icons/topup-tournament.png' },
     { name: 'Blocky Quest', icon: '/icons/blocky-quest.png' },
   ];
 

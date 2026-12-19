@@ -99,6 +99,7 @@ export default function AdminDashboard() {
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [loading, setLoading] = useState(false);
+  const configDirtyRef = useRef(false);
 
   // Data states
   const [config, setConfig] = useState<PaymentConfig>({
@@ -198,7 +199,7 @@ export default function AdminDashboard() {
         setIsConnected(false);
       }
 
-      if (cfgRes && cfgRes.ok) {
+      if (cfgRes && cfgRes.ok && !configDirtyRef.current) {
         const data = await cfgRes.json();
         setConfig(data);
       }
@@ -423,10 +424,11 @@ export default function AdminDashboard() {
     try {
       const res = await fetch(`${serverUrl}/api/admin/payment-config`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(config),
       });
       if (res.ok) {
+        configDirtyRef.current = false;
         showToast('Payment QR & gateway settings successfully saved and pushed to all active players!');
         fetchData();
       } else {
@@ -450,6 +452,7 @@ export default function AdminDashboard() {
     const reader = new FileReader();
     reader.onload = (event) => {
       const result = event.target?.result as string;
+      configDirtyRef.current = true;
       setConfig((prev) => ({ ...prev, qrImageBase64: result }));
       showToast('New QR image loaded! Click "Save QR & Settings" to apply.');
     };
@@ -680,7 +683,7 @@ export default function AdminDashboard() {
               <option value="callbreak">Callbreak Arena</option>
               <option value="twenty_nine">29 Cards Arena</option>
               <option value="ludo">Ludo Arena</option>
-              <option value="topup_tourney">Top-Up &amp; Tournament</option>
+              <option value="topup_tourney">TnT APP</option>
               <option value="blocky_quest">Blocky Quest</option>
             </select>
           </div>

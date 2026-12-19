@@ -59,8 +59,8 @@ export const PLATFORM_META: Record<PlatformScope, PlatformMeta> = {
   },
   topup_tourney: {
     id: 'topup_tourney',
-    name: 'Top-Up & Tournament',
-    shortName: 'Top-Up & Tourney',
+    name: 'TnT APP',
+    shortName: 'TnT APP',
     icon: '/icons/topup-tournament.png',
     accentColor: '#D97706',
     accentBg: '#FFFBEB',
